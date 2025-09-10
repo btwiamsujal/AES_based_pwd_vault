@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Secure Vault{% endblock %}
+
+{% block content %}
+<!-- Statistics Cards -->
+<div class="row mb-4">
+    <div class="col-md-3 mb-3">
+        <div class="card stats-card text-center">
+            <div class="card-body">
+                <i class="fas fa-vault fa-2x mb-2"></i>
+                <h4>{{ stats.total_vaults or 0 }}</h4>
+                <p class="mb-0">Total Vaults</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card stats-card text-center">
+            <div class="card-body">
+                <i class="fas fa-key fa-2x mb-2"></i>
+                <h4>{{ stats.total_passwords or 0 }}</h4>
+                <p class="mb-0">Total Passwords</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card stats-card text-center">
+            <div class="card-body">
+                <i class="fas fa-shield-alt fa-2x mb-2"></i>
+                <h4>AES-256</h4>
+                <p class="mb-0">Encryption</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card stats-card text-center">
+            <div class="card-body">
+                <i class="fas fa-lock fa-2x mb-2"></i>
+                <h4>Argon2id</h4>
+                <p class="mb-0">Key Derivation</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Search Bar -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <input type="text" class="form-control search-box" id="searchInput" 
+               placeholder="Search across all vaults..." 
+               oninput="performSearch(this.value)">
+    </div>
+    <div class="col-md-4">
+        <a href="{{ url_for('create_vault') }}" class="btn btn-primary w-100">
+            <i class="fas fa-plus"></i> Create New Vault
+        </a>
+    </div>
+</div>
+
+<!-- Search Results -->
+<div id="searchResults" class="mb-4"></div>
+
+<!-- Vaults Grid -->
+<div class="row">
+    {% if vaults %}
+        {% for vault in vaults %}
+        <div class="col-md-4 mb-4">
+            <div class="card vault-card h-100" onclick="window.location.href='{{ url_for('view_vault', vault_id=vault.id) }}'">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-folder-open"></i> {{ vault.name }}
+                    </h5>
+                    <span class="badge vault-type-badge {% if vault.vault_type.value == 'personal' %}bg-primary{% elif vault.vault_type.value == 'work' %}bg-success{% elif vault.vault_type.value == 'banking' %}bg-warning{% else %}bg-secondary{% endif %}">
+                        {{ vault.vault_type.value.title() }}
+                    </span>
+                </div>
+                <div class="card-body">
+                    {% if vault.description %}
+                        <p class="card-text text-muted">{{ vault.description }}</p>
+                    {% endif %}
+                    <div class="row text-center">
+                        <div class="col-6">
+                            <strong>{{ vault.get_password_count() }}</strong><br>
+                            <small class="text-muted">Passwords</small>
+                        </div>
+                        <div class="col-6">
+                            <strong>{{ vault.updated_at.strftime('%m/%d/%Y') }}</strong><br>
+                            <small class="text-muted">Updated</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer bg-transparent">
+                    <div class="btn-group w-100" role="group">
+                        <a href="{{ url_for('view_vault', vault_id=vault.id) }}" class="btn btn-outline-primary btn-sm">
+                            <i class="fas fa-eye"></i> View
+                        </a>
+                        <a href="{{ url_for('edit_vault', vault_id=vault.id) }}" class="btn btn-outline-secondary btn-sm">
+                            <i class="fas fa-edit"></i> Edit
+                        </a>
+                        <button class="btn btn-outline-danger btn-sm" onclick="event.stopPropagation(); confirmDelete('{{ vault.id }}', '{{ vault.name }}')">
+                            <i class="fas fa-trash"></i> Delete
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="col-12">
+            <div class="card text-center">
+                <div class="card-body py-5">
+                    <i class="fas fa-vault fa-4x text-muted mb-3"></i>
+                    <h4>No Vaults Yet</h4>
+                    <p class="text-muted">Create your first vault to start storing passwords securely.</p>
+                    <a href="{{ url_for('create_vault') }}" class="btn btn-primary">
+                        <i class="fas fa-plus"></i> Create Your First Vault
+                    </a>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirm Deletion</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete the vault <strong id="vaultNameToDelete"></strong>?</p>
+                <p class="text-danger"><i class="fas fa-exclamation-triangle"></i> This action cannot be undone and will permanently delete all passwords in this vault.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form id="deleteForm" method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-danger">Delete Vault</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function confirmDelete(vaultId, vaultName) {
+    document.getElementById('vaultNameToDelete').textContent = vaultName;
+    document.getElementById('deleteForm').action = `/vault/${vaultId}/delete`;
+    new bootstrap.Modal(document.getElementById('deleteModal')).show();
+}
+
+// Auto-refresh search results
+document.getElementById('searchInput').addEventListener('input', function(e) {
+    if (!e.target.value.trim()) {
+        document.getElementById('searchResults').innerHTML = '';
+    }
+});
+</script>
+{% endblock %}

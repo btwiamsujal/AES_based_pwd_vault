@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Vault - Secure Vault{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <h4><i class="fas fa-edit"></i> Edit Vault</h4>
+            </div>
+            <div class="card-body">
+                <form method="POST" id="editVaultForm">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Vault Name</label>
+                        <input type="text" class="form-control" id="name" name="name" value="{{ vault.name }}" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="vault_type" class="form-label">Vault Type</label>
+                        <select class="form-select" id="vault_type" name="vault_type">
+                            {% for vt in vault_types %}
+                                <option value="{{ vt.value }}" {% if vt == vault.vault_type %}selected{% endif %}>
+                                    {{ vt.value.replace('_', ' ').title() }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea class="form-control" id="description" name="description" rows="3">{{ vault.description or '' }}</textarea>
+                    </div>
+
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save"></i> Save Changes
+                        </button>
+                        <a href="{{ url_for('view_vault', vault_id=vault.id) }}" class="btn btn-secondary">
+                            <i class="fas fa-arrow-left"></i> Back to Vault
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('editVaultForm').addEventListener('submit', function(e) {
+    if (!validateForm('editVaultForm')) {
+        e.preventDefault();
+        return false;
+    }
+});
+</script>
+{% endblock %}

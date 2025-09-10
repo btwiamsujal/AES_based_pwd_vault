@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unlock Vault - {{ vault.name }}</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .unlock-container {
+            background: white;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            max-width: 600px;
+            width: 100%;
+            text-align: center;
+        }
+        .vault-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
+        .vault-name {
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .unlock-instruction {
+            color: #666;
+            margin-bottom: 30px;
+        }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 8px;
+            max-width: 360px;
+            margin: 0 auto 20px;
+        }
+        .grid-cell {
+            width: 50px;
+            height: 50px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 20px;
+            transition: all 0.2s;
+            user-select: none;
+        }
+        .grid-cell:hover {
+            background-color: #f0f0f0;
+            border-color: #667eea;
+        }
+        .grid-cell.selected {
+            background-color: #667eea;
+            color: white;
+            border-color: #5a67d8;
+        }
+        .pattern-display {
+            margin: 20px 0;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            border: 1px solid #e9ecef;
+        }
+        .pattern-sequence {
+            font-family: monospace;
+            font-size: 16px;
+            color: #495057;
+            font-weight: bold;
+        }
+        .emoji-input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            margin-bottom: 20px;
+        }
+        .unlock-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-right: 10px;
+        }
+        .unlock-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.3);
+        }
+        .cancel-btn {
+            background: #6c757d;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .cancel-btn:hover {
+            background: #545b62;
+            text-decoration: none;
+            color: white;
+        }
+        .clear-btn {
+            background: #dc3545;
+            color: white;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            margin-left: 10px;
+        }
+        .clear-btn:hover {
+            background: #c82333;
+        }
+        .flash-messages {
+            margin-bottom: 20px;
+        }
+        .flash-error {
+            background-color: #f8d7da;
+            color: #721c24;
+            padding: 12px;
+            border-radius: 6px;
+            border: 1px solid #f5c6cb;
+            margin-bottom: 10px;
+        }
+        .alert {
+            padding: 12px;
+            margin-bottom: 20px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+        }
+        .alert-light {
+            background-color: #f8f9fa;
+            border-color: #e9ecef;
+            color: #495057;
+        }
+    </style>
+</head>
+<body>
+    <div class="unlock-container">
+        <div class="vault-icon">🔐</div>
+        <div class="vault-name">{{ vault.name }}</div>
+        <div class="unlock-instruction">
+            Enter your {{ 'pattern' if method == 'pattern' else 'emoji sequence' }} to unlock this vault
+        </div>
+
+        <!-- Flash messages -->
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <div class="flash-messages">
+                    {% for message in messages %}
+                        <div class="flash-error">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <form method="POST" action="{{ url_for('unlock_vault', vault_id=vault.id) }}">
+            <input type="hidden" name="vault_auth_method" value="{{ method }}">
+            
+            {% if method == 'pattern' %}
+                <!-- Pattern Grid -->
+                <div class="grid-container" id="patternGrid">
+                    {% for i in range(36) %}
+                        <div class="grid-cell" data-index="{{ i }}" onclick="toggleGridCell({{ i }})">{{ i }}</div>
+                    {% endfor %}
+                </div>
+                
+                <div class="pattern-display">
+                    <div>Selected Pattern:</div>
+                    <div class="pattern-sequence" id="patternSequence">Click cells in order</div>
+                </div>
+                
+                <input type="hidden" name="pattern_sequence" id="patternInput">
+                <button type="button" class="clear-btn" onclick="clearPattern()">Clear Pattern</button>
+                
+            {% else %}
+                <!-- Emoji Grid -->
+                <div class="grid-container" id="emojiGrid">
+                    {% for i in range(36) %}
+                        <div class="grid-cell emoji-cell" data-index="{{ i }}" onclick="selectEmojiCell({{ i }})"></div>
+                    {% endfor %}
+                </div>
+                
+                <div class="text-center mt-3">
+                    <div class="alert alert-light" role="alert">
+                        <strong>Your Sequence:</strong> <span id="emojiSequence">Select emojis in order</span>
+                    </div>
+                </div>
+                
+                <input type="hidden" name="emoji_sequence" id="emojiInput">
+                <button type="button" class="clear-btn" onclick="clearEmojis()">Clear Emojis</button>
+            {% endif %}
+
+            <br><br>
+            <button type="submit" class="unlock-btn" onclick="return validateForm()">🔓 Unlock Vault</button>
+            <a href="{{ url_for('dashboard') }}" class="cancel-btn">Cancel</a>
+        </form>
+    </div>
+
+    <script>
+        let selectedPattern = [];
+        let selectedEmojis = [];
+        
+        // Same emoji list as in create vault
+        const emojis = [
+            '😀', '😁', '😂', '😃', '😄', '😅',
+            '😆', '😇', '😈', '😉', '😊', '😋',
+            '😌', '😍', '😎', '😏', '😐', '😑',
+            '😒', '😓', '😔', '😕', '😖', '😗',
+            '😘', '😙', '😚', '😛', '😜', '😝',
+            '😞', '😟', '😠', '😡', '😢', '😣'
+        ];
+        
+        // Initialize emoji grid on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            if ('{{ method }}' === 'emoji') {
+                initEmojiGrid();
+            }
+        });
+        
+        function initEmojiGrid() {
+            const cells = document.querySelectorAll('.emoji-cell');
+            cells.forEach((cell, index) => {
+                cell.textContent = emojis[index];
+                cell.style.background = 'white';
+            });
+        }
+
+        function toggleGridCell(index) {
+            const cell = document.querySelector(`[data-index="${index}"]`);
+            const currentIndex = selectedPattern.indexOf(index);
+            
+            if (currentIndex === -1) {
+                // Add to pattern
+                selectedPattern.push(index);
+                cell.classList.add('selected');
+            } else {
+                // Remove from pattern
+                selectedPattern.splice(currentIndex, 1);
+                cell.classList.remove('selected');
+            }
+            
+            updatePatternDisplay();
+        }
+
+        function updatePatternDisplay() {
+            const display = document.getElementById('patternSequence');
+            const input = document.getElementById('patternInput');
+            
+            if (selectedPattern.length === 0) {
+                display.textContent = 'Click cells in order';
+                input.value = '';
+            } else {
+                display.textContent = selectedPattern.join(' → ');
+                input.value = selectedPattern.join(',');
+            }
+        }
+
+        function clearPattern() {
+            selectedPattern = [];
+            document.querySelectorAll('.grid-cell').forEach(cell => {
+                cell.classList.remove('selected');
+            });
+            updatePatternDisplay();
+        }
+        
+        function selectEmojiCell(index) {
+            const cell = document.querySelector(`[data-index="${index}"]`);
+            const emoji = emojis[index];
+            
+            if (cell.classList.contains('selected')) {
+                return; // Already selected
+            }
+            
+            if (selectedEmojis.length >= 8) {
+                alert('Maximum 8 emojis allowed');
+                return;
+            }
+            
+            selectedEmojis.push(emoji);
+            cell.classList.add('selected');
+            
+            updateEmojiDisplay();
+        }
+        
+        function updateEmojiDisplay() {
+            const display = document.getElementById('emojiSequence');
+            const input = document.getElementById('emojiInput');
+            
+            if (selectedEmojis.length === 0) {
+                display.textContent = 'Select emojis in order';
+                input.value = '';
+            } else {
+                display.textContent = selectedEmojis.join(' ');
+                input.value = selectedEmojis.join(',');
+            }
+        }
+
+        function clearEmojis() {
+            selectedEmojis = [];
+            document.querySelectorAll('.emoji-cell').forEach(cell => {
+                cell.classList.remove('selected');
+            });
+            updateEmojiDisplay();
+        }
+
+        function validateForm() {
+            const method = '{{ method }}';
+            
+            if (method === 'pattern') {
+                if (selectedPattern.length === 0) {
+                    alert('Please select a pattern before unlocking.');
+                    return false;
+                }
+            } else {
+                if (selectedEmojis.length === 0) {
+                    alert('Please select at least one emoji before unlocking.');
+                    return false;
+                }
+            }
+            
+            return true;
+        }
+    </script>
+</body>
+</html>

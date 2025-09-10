@@ -1,0 +1,13 @@
+# Secure Novelty Password Vault - Python Backend Requirements
+# ============================================================
+
+# Web Framework
+Flask
+Flask-Login
+
+# Database
+pymongo
+
+# Cryptography
+cryptography
+argon2-cffi

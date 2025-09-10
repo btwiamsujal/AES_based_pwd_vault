@@ -1,0 +1,538 @@
+{% extends "base.html" %}
+
+{% block title %}{{ vault.name }} - Secure Vault{% endblock %}
+
+{% block extra_css %}
+<style>
+.grid-password-section {
+    margin-top: 20px;
+    padding: 15px;
+    background-color: #f8f9fa;
+    border-radius: 8px;
+    border: 1px solid #e9ecef;
+}
+.grid-container {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5px;
+    max-width: 250px;
+    margin: 10px auto;
+}
+.grid-cell {
+    width: 35px;
+    height: 35px;
+    border: 2px solid #ddd;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s;
+    user-select: none;
+    background: white;
+}
+.grid-cell:hover {
+    border-color: #007bff;
+    background-color: #f0f0f0;
+}
+.grid-cell.selected {
+    background-color: #007bff;
+    color: white;
+    border-color: #0056b3;
+}
+.password-display {
+    background: #e9ecef;
+    padding: 8px;
+    border-radius: 4px;
+    margin: 10px 0;
+    text-align: center;
+    font-family: monospace;
+    min-height: 30px;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <!-- Vault Header -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h4><i class="fas fa-vault"></i> {{ vault.name }}</h4>
+                <div>
+                    <span class="badge vault-type-badge {% if vault.vault_type.value == 'personal' %}bg-primary{% elif vault.vault_type.value == 'work' %}bg-success{% elif vault.vault_type.value == 'banking' %}bg-warning{% else %}bg-secondary{% endif %}">
+                        {{ vault.vault_type.value.replace('_', ' ').title() }}
+                    </span>
+                </div>
+            </div>
+            <div class="card-body">
+                {% if vault.description %}
+                    <p class="text-muted">{{ vault.description }}</p>
+                {% endif %}
+                <div class="row">
+                    <div class="col-md-4">
+                        <strong>Password Count:</strong> {{ vault.get_password_count() }}
+                    </div>
+                    <div class="col-md-4">
+                        <strong>Created:</strong> {{ vault.created_at.strftime('%m/%d/%Y') }}
+                    </div>
+                    <div class="col-md-4">
+                        <strong>Last Updated:</strong> {{ vault.updated_at.strftime('%m/%d/%Y') }}
+                    </div>
+                </div>
+            </div>
+            <div class="card-footer bg-transparent">
+                <div class="btn-group" role="group">
+                    <a href="{{ url_for('edit_vault', vault_id=vault.id) }}" class="btn btn-outline-secondary btn-sm">
+                        <i class="fas fa-edit"></i> Edit Vault
+                    </a>
+                    <a href="{{ url_for('add_password', vault_id=vault.id) }}" class="btn btn-outline-primary btn-sm">
+                        <i class="fas fa-plus"></i> Add Password
+                    </a>
+                    <a href="{{ url_for('export_vault', vault_id=vault.id) }}" class="btn btn-outline-info btn-sm">
+                        <i class="fas fa-download"></i> Export
+                    </a>
+                    <button class="btn btn-outline-danger btn-sm" onclick="confirmDelete('{{ vault.id }}', '{{ vault.name }}')">
+                        <i class="fas fa-trash"></i> Delete Vault
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Password Entries -->
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-key"></i> Password Entries</h5>
+            </div>
+            <div class="card-body">
+                {% if vault.password_entries %}
+                    {% for entry in vault.password_entries %}
+                    <div class="password-entry card mb-3">
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-8">
+                                    <h6 class="card-title">{{ entry.site_name }}</h6>
+                                    {% if entry.username %}
+                                        <p class="card-text text-muted">
+                                            <i class="fas fa-user"></i> {{ entry.username }}
+                                        </p>
+                                    {% endif %}
+                                    {% if entry.url %}
+                                        <p class="card-text">
+                                            <a href="{{ entry.url }}" target="_blank" class="text-decoration-none">
+                                                <i class="fas fa-external-link-alt"></i> {{ entry.url }}
+                                            </a>
+                                        </p>
+                                    {% endif %}
+                                    {% if entry.tags %}
+                                        <div class="mb-2">
+                                            {% for tag in entry.tags %}
+                                                <span class="badge bg-secondary">{{ tag }}</span>
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
+                                    {% if entry.notes %}
+                                        <p class="card-text small text-muted">{{ entry.notes }}</p>
+                                    {% endif %}
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="mb-2">
+                                        <label class="form-label small">Password:</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="password" class="form-control" id="password-{{ entry.id }}" 
+                                                   value="{{ entry.password }}" readonly>
+                                            <button class="btn btn-outline-secondary" type="button" 
+                                                    onclick="togglePassword('password-{{ entry.id }}', this)">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
+                                            <button class="btn btn-outline-secondary" type="button" 
+                                                    onclick="copyToClipboard('{{ entry.password }}', this)">
+                                                <i class="fas fa-copy"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="btn-group-vertical w-100" role="group">
+                                        <a href="{{ url_for('edit_password', vault_id=vault.id, entry_id=entry.id) }}" 
+                                           class="btn btn-outline-primary btn-sm">
+                                            <i class="fas fa-edit"></i> Edit
+                                        </a>
+                                        <button class="btn btn-outline-danger btn-sm" 
+                                                onclick="confirmDeletePassword('{{ vault.id }}', '{{ entry.id }}', '{{ entry.site_name }}')">
+                                            <i class="fas fa-trash"></i> Delete
+                                        </button>
+                                    </div>
+                                    <small class="text-muted">
+                                        Updated: {{ entry.updated_at.strftime('%m/%d/%Y') }}
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center py-5">
+                        <i class="fas fa-key fa-4x text-muted mb-3"></i>
+                        <h5>No Passwords Yet</h5>
+                        <p class="text-muted">Add your first password to this vault.</p>
+                        <a href="{{ url_for('add_password', vault_id=vault.id) }}" class="btn btn-primary">
+                            <i class="fas fa-plus"></i> Add First Password
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <!-- Vault Actions -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6><i class="fas fa-tools"></i> Vault Actions</h6>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{{ url_for('add_password', vault_id=vault.id) }}" class="btn btn-primary">
+                        <i class="fas fa-plus"></i> Add Password
+                    </a>
+                    <a href="{{ url_for('edit_vault', vault_id=vault.id) }}" class="btn btn-outline-secondary">
+                        <i class="fas fa-edit"></i> Edit Vault
+                    </a>
+                    <a href="{{ url_for('export_vault', vault_id=vault.id) }}" class="btn btn-outline-info" target="_blank">
+                        <i class="fas fa-download"></i> Export Data
+                    </a>
+                    <button class="btn btn-outline-danger" onclick="confirmDelete('{{ vault.id }}', '{{ vault.name }}')">
+                        <i class="fas fa-trash"></i> Delete Vault
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Vault Statistics -->
+        <div class="card">
+            <div class="card-header">
+                <h6><i class="fas fa-chart-bar"></i> Statistics</h6>
+            </div>
+            <div class="card-body">
+                <div class="text-center">
+                    <div class="row">
+                        <div class="col-6">
+                            <h4>{{ vault.get_password_count() }}</h4>
+                            <small class="text-muted">Passwords</small>
+                        </div>
+                        <div class="col-6">
+                            <h4>{{ vault.password_entries | selectattr('tags') | list | length }}</h4>
+                            <small class="text-muted">Tagged</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Vault Modal -->
+<div class="modal fade" id="deleteVaultModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirm Vault Deletion</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="deleteVaultForm" method="POST">
+                <div class="modal-body">
+                    <p>Are you sure you want to delete the vault <strong id="vaultNameToDelete"></strong>?</p>
+                    <p class="text-danger">
+                        <i class="fas fa-exclamation-triangle"></i> 
+                        This action cannot be undone and will permanently delete all passwords in this vault.
+                    </p>
+                    
+                    <!-- Grid Password Verification Section -->
+                    <div id="gridPasswordSection" class="grid-password-section" style="display: none;">
+                        <h6 class="text-center mb-3">
+                            <i class="fas fa-shield-alt text-warning"></i> 
+                            Enter your vault password to confirm deletion
+                        </h6>
+                        
+                        <input type="hidden" id="deleteVaultAuthMethod" name="vault_auth_method" value="">
+                        
+                        <!-- Pattern Grid -->
+                        <div id="deletePatternSection" style="display: none;">
+                            <p class="text-center text-muted">Draw your pattern:</p>
+                            <div class="grid-container" id="deletePatternGrid">
+                                <!-- Generated by JavaScript -->
+                            </div>
+                            <div class="password-display" id="deletePatternDisplay">Click dots to recreate your pattern</div>
+                            <input type="hidden" id="deletePatternSequence" name="pattern_sequence" value="">
+                            <div class="text-center">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearDeletePattern()">Clear Pattern</button>
+                            </div>
+                        </div>
+                        
+                        <!-- Emoji Grid -->
+                        <div id="deleteEmojiSection" style="display: none;">
+                            <p class="text-center text-muted">Select your emoji sequence:</p>
+                            <div class="grid-container" id="deleteEmojiGrid">
+                                <!-- Generated by JavaScript -->
+                            </div>
+                            <div class="password-display" id="deleteEmojiDisplay">Select emojis in the same order</div>
+                            <input type="hidden" id="deleteEmojiSequence" name="emoji_sequence" value="">
+                            <div class="text-center">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearDeleteEmojis()">Clear Selection</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger" id="deleteVaultBtn">Delete Vault</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Password Modal -->
+<div class="modal fade" id="deletePasswordModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirm Password Deletion</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete the password for <strong id="passwordSiteToDelete"></strong>?</p>
+                <p class="text-warning">
+                    <i class="fas fa-exclamation-triangle"></i> 
+                    This action cannot be undone.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form id="deletePasswordForm" method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-danger">Delete Password</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Vault deletion variables
+let deletePatternSequence = [];
+let deleteEmojiSequence = [];
+let currentDeleteVaultId = '';
+let isVaultProtected = {{ 'true' if vault.has_vault_password else 'false' }};
+let vaultAuthMethod = '{{ vault.vault_auth_method if vault.has_vault_password else '' }}';
+
+// Same emoji list as in other templates
+const emojis = [
+    '😀', '😁', '😂', '😃', '😄', '😅',
+    '😆', '😇', '😈', '😉', '😊', '😋',
+    '😌', '😍', '😎', '😏', '😐', '😑',
+    '😒', '😓', '😔', '😕', '😖', '😗',
+    '😘', '😙', '😚', '😛', '😜', '😝',
+    '😞', '😟', '😠', '😡', '😢', '😣'
+];
+
+function confirmDelete(vaultId, vaultName) {
+    currentDeleteVaultId = vaultId;
+    document.getElementById('vaultNameToDelete').textContent = vaultName;
+    document.getElementById('deleteVaultForm').action = `/vault/${vaultId}/delete`;
+    
+    // Show grid password section if vault is protected
+    if (isVaultProtected) {
+        document.getElementById('gridPasswordSection').style.display = 'block';
+        document.getElementById('deleteVaultAuthMethod').value = vaultAuthMethod;
+        
+        if (vaultAuthMethod === 'pattern') {
+            document.getElementById('deletePatternSection').style.display = 'block';
+            document.getElementById('deleteEmojiSection').style.display = 'none';
+            initDeletePatternGrid();
+        } else if (vaultAuthMethod === 'emoji') {
+            document.getElementById('deleteEmojiSection').style.display = 'block';
+            document.getElementById('deletePatternSection').style.display = 'none';
+            initDeleteEmojiGrid();
+        }
+    } else {
+        document.getElementById('gridPasswordSection').style.display = 'none';
+    }
+    
+    new bootstrap.Modal(document.getElementById('deleteVaultModal')).show();
+}
+
+function initDeletePatternGrid() {
+    const grid = document.getElementById('deletePatternGrid');
+    grid.innerHTML = '';
+    deletePatternSequence = [];
+    
+    for (let i = 0; i < 36; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'grid-cell';
+        dot.dataset.index = i;
+        dot.textContent = i;
+        
+        dot.addEventListener('click', () => {
+            toggleDeletePatternCell(i);
+        });
+        
+        grid.appendChild(dot);
+    }
+}
+
+function toggleDeletePatternCell(index) {
+    const cell = document.querySelector(`#deletePatternGrid [data-index="${index}"]`);
+    const currentIndex = deletePatternSequence.indexOf(index);
+    
+    if (currentIndex === -1) {
+        // Add to pattern
+        deletePatternSequence.push(index);
+        cell.classList.add('selected');
+    } else {
+        // Remove from pattern
+        deletePatternSequence.splice(currentIndex, 1);
+        cell.classList.remove('selected');
+    }
+    
+    updateDeletePatternDisplay();
+}
+
+function updateDeletePatternDisplay() {
+    const display = document.getElementById('deletePatternDisplay');
+    const input = document.getElementById('deletePatternSequence');
+    
+    if (deletePatternSequence.length === 0) {
+        display.textContent = 'Click dots to recreate your pattern';
+        input.value = '';
+    } else {
+        display.textContent = deletePatternSequence.join(' → ');
+        input.value = deletePatternSequence.join(',');
+    }
+}
+
+function clearDeletePattern() {
+    deletePatternSequence = [];
+    document.querySelectorAll('#deletePatternGrid .grid-cell').forEach(cell => {
+        cell.classList.remove('selected');
+    });
+    updateDeletePatternDisplay();
+}
+
+function initDeleteEmojiGrid() {
+    const grid = document.getElementById('deleteEmojiGrid');
+    grid.innerHTML = '';
+    deleteEmojiSequence = [];
+    
+    emojis.forEach((emoji, index) => {
+        const cell = document.createElement('div');
+        cell.className = 'grid-cell';
+        cell.textContent = emoji;
+        cell.dataset.index = index;
+        
+        cell.addEventListener('click', () => {
+            selectDeleteEmoji(emoji, cell);
+        });
+        
+        grid.appendChild(cell);
+    });
+}
+
+function selectDeleteEmoji(emoji, cell) {
+    if (cell.classList.contains('selected')) {
+        return; // Already selected
+    }
+    
+    if (deleteEmojiSequence.length >= 8) {
+        alert('Maximum 8 emojis allowed');
+        return;
+    }
+    
+    deleteEmojiSequence.push(emoji);
+    cell.classList.add('selected');
+    
+    updateDeleteEmojiDisplay();
+}
+
+function updateDeleteEmojiDisplay() {
+    const display = document.getElementById('deleteEmojiDisplay');
+    const input = document.getElementById('deleteEmojiSequence');
+    
+    if (deleteEmojiSequence.length === 0) {
+        display.textContent = 'Select emojis in the same order';
+        input.value = '';
+    } else {
+        display.textContent = deleteEmojiSequence.join(' ');
+        input.value = deleteEmojiSequence.join(',');
+    }
+}
+
+function clearDeleteEmojis() {
+    deleteEmojiSequence = [];
+    document.querySelectorAll('#deleteEmojiGrid .grid-cell').forEach(cell => {
+        cell.classList.remove('selected');
+    });
+    updateDeleteEmojiDisplay();
+}
+
+// Form validation before submission
+document.getElementById('deleteVaultForm').addEventListener('submit', function(e) {
+    if (isVaultProtected) {
+        if (vaultAuthMethod === 'pattern') {
+            if (deletePatternSequence.length === 0) {
+                e.preventDefault();
+                alert('Please enter your pattern to confirm vault deletion.');
+                return false;
+            }
+        } else if (vaultAuthMethod === 'emoji') {
+            if (deleteEmojiSequence.length === 0) {
+                e.preventDefault();
+                alert('Please enter your emoji sequence to confirm vault deletion.');
+                return false;
+            }
+        }
+    }
+    
+    return true;
+});
+
+function confirmDeletePassword(vaultId, entryId, siteName) {
+    document.getElementById('passwordSiteToDelete').textContent = siteName;
+    document.getElementById('deletePasswordForm').action = `/vault/${vaultId}/password/${entryId}/delete`;
+    new bootstrap.Modal(document.getElementById('deletePasswordModal')).show();
+}
+
+// Utility functions for password visibility and copying
+function togglePassword(inputId, button) {
+    const input = document.getElementById(inputId);
+    const icon = button.querySelector('i');
+    
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.className = 'fas fa-eye-slash';
+    } else {
+        input.type = 'password';
+        icon.className = 'fas fa-eye';
+    }
+}
+
+function copyToClipboard(text, button) {
+    navigator.clipboard.writeText(text).then(() => {
+        const originalIcon = button.innerHTML;
+        button.innerHTML = '<i class="fas fa-check"></i>';
+        button.classList.add('btn-success');
+        button.classList.remove('btn-outline-secondary');
+        
+        setTimeout(() => {
+            button.innerHTML = originalIcon;
+            button.classList.remove('btn-success');
+            button.classList.add('btn-outline-secondary');
+        }, 1500);
+    }).catch(err => {
+        console.error('Failed to copy password:', err);
+        alert('Failed to copy password to clipboard');
+    });
+}
+</script>
+{% endblock %}

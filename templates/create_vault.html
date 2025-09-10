@@ -1,0 +1,546 @@
+{% extends "base.html" %}
+
+{% block title %}Create Vault - Secure Vault{% endblock %}
+
+{% block extra_css %}
+<style>
+.auth-method-card {
+    cursor: pointer;
+    transition: all 0.3s ease;
+    border: 2px solid #e9ecef;
+}
+.auth-method-card:hover {
+    border-color: #007bff;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0,123,255,0.2);
+}
+.auth-method-card.selected {
+    border-color: #007bff;
+    background-color: #e7f3ff;
+}
+.pattern-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+    max-width: 300px;
+    margin: 0 auto;
+    padding: 20px;
+    background: #f8f9fa;
+    border-radius: 10px;
+}
+.pattern-dot {
+    width: 35px;
+    height: 35px;
+    border: 3px solid #ddd;
+    border-radius: 50%;
+    cursor: pointer;
+    background: white;
+    transition: all 0.2s ease;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: bold;
+}
+.pattern-dot:hover {
+    border-color: #007bff;
+    transform: scale(1.1);
+}
+.pattern-dot.selected {
+    border-color: #28a745;
+    background-color: #28a745;
+    color: white;
+}
+.emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+    max-width: 360px;
+    margin: 0 auto;
+    padding: 20px;
+    background: #f8f9fa;
+    border-radius: 10px;
+}
+.emoji-cell {
+    width: 45px;
+    height: 45px;
+    border: 2px solid #ddd;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    cursor: pointer;
+    background: white;
+    transition: all 0.2s ease;
+    user-select: none;
+}
+.emoji-cell:hover {
+    border-color: #007bff;
+    transform: scale(1.1);
+}
+.emoji-cell.selected {
+    border-color: #28a745;
+    background-color: #d4edda;
+    transform: scale(1.1);
+}
+.emoji-cell.used {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <h4><i class="fas fa-plus"></i> Create New Vault</h4>
+            </div>
+            <div class="card-body">
+                <form method="POST" id="createVaultForm">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Vault Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="name" name="name" required 
+                               placeholder="Enter vault name (e.g., Personal Accounts, Work Passwords)">
+                        <div class="form-text">Choose a descriptive name for your vault.</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="vault_type" class="form-label">Vault Type</label>
+                        <select class="form-select" id="vault_type" name="vault_type">
+                            {% for vault_type in vault_types %}
+                                <option value="{{ vault_type.value }}">
+                                    {{ vault_type.value.replace('_', ' ').title() }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">Select the type of passwords this vault will store.</div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea class="form-control" id="description" name="description" rows="3"
+                                placeholder="Optional: Add a description for this vault"></textarea>
+                        <div class="form-text">Provide additional details about this vault's purpose.</div>
+                    </div>
+                    
+                    <!-- Vault Security Options -->
+                    <div class="mb-4">
+                        <div class="card border-info">
+                            <div class="card-header bg-info text-white">
+                                <h6 class="mb-0"><i class="fas fa-shield-alt"></i> Vault Security Options</h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="form-check form-switch mb-3">
+                                    <input class="form-check-input" type="checkbox" id="enable_vault_password" name="enable_vault_password" value="1">
+                                    <label class="form-check-label" for="enable_vault_password">
+                                        <strong>Enable Grid-Based Vault Password</strong>
+                                    </label>
+                                    <div class="form-text">Add an extra layer of security with a pattern or emoji grid password</div>
+                                </div>
+                                
+                                <div id="vault_security_options" style="display: none;">
+                                    <div class="mb-3">
+                                        <label class="form-label">Choose Security Method:</label>
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <div class="card auth-method-card" data-method="pattern">
+                                                    <div class="card-body text-center">
+                                                        <i class="fas fa-project-diagram fa-2x text-primary mb-2"></i>
+                                                        <h6>Pattern Lock</h6>
+                                                        <small class="text-muted">Draw a pattern on a 6x6 grid</small>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="card auth-method-card" data-method="emoji">
+                                                    <div class="card-body text-center">
+                                                        <i class="fas fa-smile fa-2x text-warning mb-2"></i>
+                                                        <h6>Emoji Grid</h6>
+                                                        <small class="text-muted">Select emojis in sequence</small>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <input type="hidden" id="vault_auth_method" name="vault_auth_method" value="">
+                                    
+                                    <!-- Pattern Grid -->
+                                    <div id="pattern_section" class="grid-section" style="display: none;">
+                                        <h6 class="text-center mb-3">Create Your Pattern (Connect 4+ dots)</h6>
+                                        <div class="pattern-grid" id="patternGrid">
+                                            <!-- Generated by JavaScript -->
+                                        </div>
+                                        <div class="text-center mt-3">
+                                            <div class="alert alert-light" role="alert">
+                                                <strong>Pattern:</strong> <span id="patternDisplay">Click dots to create pattern</span>
+                                            </div>
+                                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="clearPattern()">Clear Pattern</button>
+                                        </div>
+                                        <input type="hidden" id="pattern_sequence" name="pattern_sequence" value="">
+                                    </div>
+                                    
+                                    <!-- Emoji Grid -->
+                                    <div id="emoji_section" class="grid-section" style="display: none;">
+                                        <h6 class="text-center mb-3">Select Your Emojis (Choose 4+ in sequence)</h6>
+                                        <div class="emoji-grid" id="emojiGrid">
+                                            <!-- Generated by JavaScript -->
+                                        </div>
+                                        <div class="text-center mt-3">
+                                            <div class="alert alert-light" role="alert">
+                                                <strong>Sequence:</strong> <span id="emojiDisplay">Select emojis in order</span>
+                                            </div>
+                                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="clearEmojis()">Clear Selection</button>
+                                        </div>
+                                        <input type="hidden" id="emoji_sequence" name="emoji_sequence" value="">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save"></i> Create Vault
+                        </button>
+                        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">
+                            <i class="fas fa-arrow-left"></i> Back to Dashboard
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- Vault Types Info -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5><i class="fas fa-info-circle"></i> Vault Types</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <span class="badge bg-primary">Personal</span>
+                            <p class="small mt-1">For personal accounts, social media, and general websites.</p>
+                        </div>
+                        <div class="mb-3">
+                            <span class="badge bg-success">Work</span>
+                            <p class="small mt-1">For work-related accounts and professional services.</p>
+                        </div>
+                        <div class="mb-3">
+                            <span class="badge bg-warning">Banking</span>
+                            <p class="small mt-1">For financial accounts and banking services.</p>
+                        </div>
+                        <div class="mb-3">
+                            <span class="badge bg-info">Social Media</span>
+                            <p class="small mt-1">For social networking platforms and apps.</p>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <span class="badge bg-secondary">Shopping</span>
+                            <p class="small mt-1">For e-commerce sites and online stores.</p>
+                        </div>
+                        <div class="mb-3">
+                            <span class="badge bg-dark">Entertainment</span>
+                            <p class="small mt-1">For streaming services, gaming, and media platforms.</p>
+                        </div>
+                        <div class="mb-3">
+                            <span class="badge bg-danger">Development</span>
+                            <p class="small mt-1">For development tools, APIs, and coding platforms.</p>
+                        </div>
+                        <div class="mb-3">
+                            <span class="badge bg-light text-dark">Custom</span>
+                            <p class="small mt-1">For any other type of accounts or services.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Grid Password Variables
+let currentMethod = '';
+let patternSequence = [];
+let emojiSequence = [];
+let isDrawing = false;
+
+// Emoji list for the grid
+const emojis = [
+    '😀', '😁', '😂', '😃', '😄', '😅',
+    '😆', '😇', '😈', '😉', '😊', '😋',
+    '😌', '😍', '😎', '😏', '😐', '😑',
+    '😒', '😓', '😔', '😕', '😖', '😗',
+    '😘', '😙', '😚', '😛', '😜', '😝',
+    '😞', '😟', '😠', '😡', '😢', '😣'
+];
+
+// Event Listeners
+document.addEventListener('DOMContentLoaded', function() {
+    // Vault password toggle
+    document.getElementById('enable_vault_password').addEventListener('change', function() {
+        const options = document.getElementById('vault_security_options');
+        options.style.display = this.checked ? 'block' : 'none';
+        if (!this.checked) {
+            resetGridPassword();
+        }
+    });
+    
+    // Method selection cards
+    document.querySelectorAll('.auth-method-card').forEach(card => {
+        card.addEventListener('click', function() {
+            const method = this.dataset.method;
+            selectMethod(method);
+        });
+    });
+    
+    // Form submission
+    document.getElementById('createVaultForm').addEventListener('submit', function(e) {
+        if (!validateVaultForm()) {
+            e.preventDefault();
+            return false;
+        }
+    });
+});
+
+function selectMethod(method) {
+    currentMethod = method;
+    
+    // Update UI
+    document.querySelectorAll('.auth-method-card').forEach(card => {
+        card.classList.remove('selected');
+    });
+    document.querySelector(`[data-method="${method}"]`).classList.add('selected');
+    
+    // Hide all grids
+    document.querySelectorAll('.grid-section').forEach(section => {
+        section.style.display = 'none';
+    });
+    
+    // Show selected grid
+    if (method === 'pattern') {
+        document.getElementById('pattern_section').style.display = 'block';
+        initPatternGrid();
+    } else if (method === 'emoji') {
+        document.getElementById('emoji_section').style.display = 'block';
+        initEmojiGrid();
+    }
+    
+    document.getElementById('vault_auth_method').value = method;
+}
+
+function initPatternGrid() {
+    const grid = document.getElementById('patternGrid');
+    grid.innerHTML = '';
+    patternSequence = [];
+    
+    for (let i = 0; i < 36; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'pattern-dot';
+        dot.dataset.index = i;
+        dot.textContent = i + 1;
+        
+        // Mouse events for pattern drawing
+        dot.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            startPattern(i);
+        });
+        dot.addEventListener('mouseenter', () => {
+            if (isDrawing) continuePattern(i);
+        });
+        dot.addEventListener('mouseup', () => {
+            endPattern();
+        });
+        
+        grid.appendChild(dot);
+    }
+    
+    // Global mouse up to end pattern
+    document.addEventListener('mouseup', endPattern);
+}
+
+function startPattern(index) {
+    if (patternSequence.length >= 9) return;
+    
+    isDrawing = true;
+    if (!patternSequence.includes(index)) {
+        addToPattern(index);
+    }
+}
+
+function continuePattern(index) {
+    if (isDrawing && !patternSequence.includes(index) && patternSequence.length < 9) {
+        addToPattern(index);
+    }
+}
+
+function endPattern() {
+    isDrawing = false;
+}
+
+function addToPattern(index) {
+    patternSequence.push(index);
+    const dot = document.querySelector(`[data-index="${index}"]`);
+    dot.classList.add('selected');
+    dot.textContent = patternSequence.length;
+    
+    updatePatternDisplay();
+    updatePatternInput();
+}
+
+function updatePatternDisplay() {
+    const display = document.getElementById('patternDisplay');
+    if (patternSequence.length === 0) {
+        display.textContent = 'Click dots to create pattern';
+    } else {
+        display.textContent = `${patternSequence.length} dots connected`;
+    }
+}
+
+function updatePatternInput() {
+    document.getElementById('pattern_sequence').value = patternSequence.join(',');
+}
+
+function clearPattern() {
+    patternSequence = [];
+    document.querySelectorAll('.pattern-dot').forEach((dot, index) => {
+        dot.classList.remove('selected');
+        dot.textContent = index + 1;
+    });
+    updatePatternDisplay();
+    updatePatternInput();
+}
+
+function initEmojiGrid() {
+    const grid = document.getElementById('emojiGrid');
+    grid.innerHTML = '';
+    emojiSequence = [];
+    
+    emojis.forEach((emoji, index) => {
+        const cell = document.createElement('div');
+        cell.className = 'emoji-cell';
+        cell.textContent = emoji;
+        cell.dataset.index = index;
+        
+        cell.addEventListener('click', () => {
+            selectEmoji(emoji, index, cell);
+        });
+        
+        grid.appendChild(cell);
+    });
+}
+
+function selectEmoji(emoji, index, cell) {
+    if (emojiSequence.length >= 8) {
+        alert('Maximum 8 emojis allowed');
+        return;
+    }
+    
+    if (cell.classList.contains('used')) {
+        return; // Already selected
+    }
+    
+    emojiSequence.push(emoji);
+    cell.classList.add('selected', 'used');
+    
+    updateEmojiDisplay();
+    updateEmojiInput();
+}
+
+function updateEmojiDisplay() {
+    const display = document.getElementById('emojiDisplay');
+    if (emojiSequence.length === 0) {
+        display.textContent = 'Select emojis in order';
+    } else {
+        display.textContent = emojiSequence.join(' ');
+    }
+}
+
+function updateEmojiInput() {
+    document.getElementById('emoji_sequence').value = emojiSequence.join(',');
+}
+
+function clearEmojis() {
+    emojiSequence = [];
+    document.querySelectorAll('.emoji-cell').forEach(cell => {
+        cell.classList.remove('selected', 'used');
+    });
+    updateEmojiDisplay();
+    updateEmojiInput();
+}
+
+function resetGridPassword() {
+    currentMethod = '';
+    patternSequence = [];
+    emojiSequence = [];
+    
+    document.querySelectorAll('.auth-method-card').forEach(card => {
+        card.classList.remove('selected');
+    });
+    
+    document.querySelectorAll('.grid-section').forEach(section => {
+        section.style.display = 'none';
+    });
+    
+    document.getElementById('vault_auth_method').value = '';
+    document.getElementById('pattern_sequence').value = '';
+    document.getElementById('emoji_sequence').value = '';
+}
+
+function validateVaultForm() {
+    const vaultPasswordEnabled = document.getElementById('enable_vault_password').checked;
+    
+    if (vaultPasswordEnabled) {
+        if (!currentMethod) {
+            alert('Please select an authentication method (Pattern or Emoji)');
+            return false;
+        }
+        
+        if (currentMethod === 'pattern') {
+            if (patternSequence.length < 4) {
+                alert('Pattern must connect at least 4 dots');
+                return false;
+            }
+        } else if (currentMethod === 'emoji') {
+            if (emojiSequence.length < 4) {
+                alert('Please select at least 4 emojis');
+                return false;
+            }
+        }
+    }
+    
+    return true;
+}
+
+// Auto-generate description based on vault type
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('vault_type').addEventListener('change', function() {
+        const descriptionField = document.getElementById('description');
+        const vaultType = this.value;
+        
+        if (!descriptionField.value) {
+            const descriptions = {
+                'personal': 'Store personal accounts and general website passwords',
+                'work': 'Store work-related accounts and professional service passwords',
+                'banking': 'Store financial and banking service passwords',
+                'social_media': 'Store social networking platform passwords',
+                'shopping': 'Store e-commerce and online shopping passwords',
+                'entertainment': 'Store streaming, gaming, and media platform passwords',
+                'development': 'Store development tools, APIs, and coding platform passwords',
+                'custom': 'Store custom category passwords'
+            };
+            
+            descriptionField.placeholder = descriptions[vaultType] || 'Add a description for this vault';
+        }
+    });
+});
+</script>
+{% endblock %}
