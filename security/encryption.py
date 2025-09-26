@@ -37,8 +37,8 @@ class SecureVaultEncryption:
     """
     Simplified encryption service for password vault.
     
-    Note: This is a simplified version that uses basic encoding for demonstration.
-    In production, use proper cryptographic libraries.
+    Note: This is a simplified version that uses basic XOR encryption with PBKDF2 key derivation.
+    In production, consider using proper cryptographic libraries like Fernet from cryptography package.
     """
     
     def __init__(self, master_key: Optional[str] = None):

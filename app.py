@@ -58,12 +58,19 @@ class InMemoryStorage:
         
     def get_user(self, user_id: str):
         return self.users.get(user_id)
+    
+    def get_user_by_email(self, email: str):
+        for user in self.users.values():
+            if user.get('email') == email:
+                return user
+        return None
         
-    def create_user(self, user_id: str, email: str, encrypted_master_key: str):
+    def create_user(self, user_id: str, email: str, encrypted_master_key: str, password_hash: str = None):
         self.users[user_id] = {
             'user_id': user_id,
             'email': email,
             'encrypted_master_key': encrypted_master_key,
+            'password_hash': password_hash,
             'created_at': datetime.now()
         }
         return True
@@ -153,7 +160,7 @@ def init_services():
             logger.info("MongoDB database connection successful")
         except Exception as db_error:
             logger.warning(f"MongoDB not available: {str(db_error)}")
-            logger.info("Using in-memory storage for demo purposes")
+            logger.info("Using in-memory storage as fallback")
             db_handler = InMemoryStorage(encryption_service)
         
         logger.info("Services initialized successfully")
@@ -164,20 +171,6 @@ def init_services():
 
 
 # Routes
-
-def _get_unlocked_vaults() -> List[str]:
-    try:
-        return session.get('unlocked_vaults', [])
-    except Exception:
-        return []
-
-def _set_vault_unlocked(vault_id: str) -> None:
-    unlocked = set(_get_unlocked_vaults())
-    unlocked.add(vault_id)
-    session['unlocked_vaults'] = list(unlocked)
-
-def _is_vault_unlocked(vault_id: str) -> bool:
-    return vault_id in set(_get_unlocked_vaults())
 
 @app.route('/')
 def index():
@@ -204,23 +197,22 @@ def signup():
             return render_template('signup.html')
         
         try:
-            # Create a new user id
+            # Check if user with this email already exists
+            existing_user = db_handler.get_user_by_email(email)
+            if existing_user:
+                flash('An account with this email already exists.', 'error')
+                return render_template('signup.html')
+            
+            # Create a new user id and hash password
             user_id = str(uuid.uuid4())
             password_hash = generate_password_hash(password)
             
-            # Ensure no duplicate email (basic check)
-            existing = None
-            try:
-                # naive scan via get_user won't work by email, so store by email as key too if using InMemory
-                pass
-            except Exception:
-                pass
-            
-            # Create user record
+            # Create user record with password hash
             created = db_handler.create_user(
                 user_id=user_id,
                 email=email,
-                encrypted_master_key=encryption_service.master_key
+                encrypted_master_key=encryption_service.master_key,
+                password_hash=password_hash
             )
             if created:
                 user = User(user_id, email, password_hash)
@@ -248,28 +240,24 @@ def login():
             return render_template('login.html')
         
         try:
-            # Find user by email (simplified - in production, implement proper user lookup)
-            user_data = None
-            # For demo purposes, create a default user if none exists
-            if email == "demo@securevault.com" and password == "demo123":
-                user_id = "demo-user-001"
-                password_hash = generate_password_hash("demo123")
-                
-                # Try to get existing user or create new one
-                existing_user = db_handler.get_user(user_id)
-                if not existing_user:
-                    db_handler.create_user(
-                        user_id=user_id,
-                        email=email,
-                        encrypted_master_key=encryption_service.master_key
+            # Find user by email in database
+            user_data = db_handler.get_user_by_email(email)
+            
+            if user_data and user_data.get('password_hash'):
+                # Verify password
+                if check_password_hash(user_data['password_hash'], password):
+                    user = User(
+                        user_data['user_id'],
+                        user_data['email'],
+                        user_data['password_hash']
                     )
-                
-                user = User(user_id, email, password_hash)
-                login_user(user)
-                session['user_password'] = password  # Store for encryption/decryption
-                
-                flash('Successfully logged in!', 'success')
-                return redirect(url_for('dashboard'))
+                    login_user(user)
+                    session['user_password'] = password  # Store for encryption/decryption
+                    
+                    flash('Successfully logged in!', 'success')
+                    return redirect(url_for('dashboard'))
+                else:
+                    flash('Invalid email or password.', 'error')
             else:
                 flash('Invalid email or password.', 'error')
                 
@@ -286,7 +274,6 @@ def logout():
     """User logout."""
     logout_user()
     session.pop('user_password', None)
-    session.pop('unlocked_vaults', None)
     flash('You have been logged out.', 'info')
     return redirect(url_for('login'))
 
@@ -371,7 +358,7 @@ def create_vault():
 @app.route('/vault/<vault_id>')
 @login_required
 def view_vault(vault_id: str):
-    """View a specific vault and its password entries. If protected, require unlock first."""
+    """View a specific vault and its password entries. If protected, always require unlock."""
     try:
         vault_manager = current_user.get_vault_manager()
         vault = vault_manager.get_vault(vault_id)
@@ -380,8 +367,8 @@ def view_vault(vault_id: str):
             flash('Vault not found.', 'error')
             return redirect(url_for('dashboard'))
         
-        # If vault is protected and not yet unlocked in this session, prompt for unlock
-        if getattr(vault, 'has_vault_password', False) and not _is_vault_unlocked(vault_id):
+        # If vault is protected, always prompt for unlock (every time)
+        if getattr(vault, 'has_vault_password', False):
             return render_template('unlock_vault.html', vault=vault, method=vault.vault_auth_method)
         
         return render_template('vault_detail.html', vault=vault)
@@ -395,7 +382,7 @@ def view_vault(vault_id: str):
 @app.route('/vault/<vault_id>/unlock', methods=['POST'])
 @login_required
 def unlock_vault(vault_id: str):
-    """Verify vault grid/emoji secret and mark the vault as unlocked in session."""
+    """Verify vault grid/emoji secret and show vault content directly."""
     try:
         vault_manager = current_user.get_vault_manager()
         vault = vault_manager.get_vault(vault_id)
@@ -403,27 +390,32 @@ def unlock_vault(vault_id: str):
             flash('Vault not found.', 'error')
             return redirect(url_for('dashboard'))
         if not getattr(vault, 'has_vault_password', False):
-            # Nothing to unlock
-            _set_vault_unlocked(vault_id)
-            return redirect(url_for('view_vault', vault_id=vault_id))
+            # No password protection, show vault directly
+            return render_template('vault_detail.html', vault=vault)
+        
         method = (request.form.get('vault_auth_method') or '').strip().lower()
         if method != (vault.vault_auth_method or ''):
             flash('Vault authentication method mismatch.', 'error')
-            return redirect(url_for('view_vault', vault_id=vault_id))
+            return render_template('unlock_vault.html', vault=vault, method=vault.vault_auth_method)
+        
         provided_secret = ''
         if method == 'pattern':
             provided_secret = request.form.get('pattern_sequence', '')
         else:
             provided_secret = request.form.get('emoji_sequence', '')
+        
         if not provided_secret:
             flash('Vault password is required to unlock this vault.', 'error')
-            return redirect(url_for('view_vault', vault_id=vault_id))
+            return render_template('unlock_vault.html', vault=vault, method=vault.vault_auth_method)
+        
         ok = encryption_service.verify_vault_secret(method, provided_secret, vault.vault_password_hash or '')
         if not ok:
             flash('Incorrect vault password.', 'error')
-            return redirect(url_for('view_vault', vault_id=vault_id))
-        _set_vault_unlocked(vault_id)
-        return redirect(url_for('view_vault', vault_id=vault_id))
+            return render_template('unlock_vault.html', vault=vault, method=vault.vault_auth_method)
+        
+        # Authentication successful - show vault content directly
+        return render_template('vault_detail.html', vault=vault)
+        
     except Exception as e:
         logger.error(f"Vault unlock error: {str(e)}")
         flash('Failed to unlock vault.', 'error')

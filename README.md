@@ -58,9 +58,9 @@ python app.py
 4. **Access the application:**
    Open your web browser and go to: `http://127.0.0.1:5000`
 
-### Demo Login
-- **Email:** demo@securevault.com
-- **Password:** demo123
+### User Registration
+- Create a new account using the signup page
+- Login with your registered email and password
 
 ## Project Structure
 
@@ -101,14 +101,15 @@ python_backend/
 - **Sensitive Data:** All passwords and site names are encrypted before storage
 
 ### Security Features
-- **Encryption:** XOR-PBKDF2 (simplified AES implementation for demonstration)
-- **Authentication:** Session-based user authentication
+- **Encryption:** XOR-PBKDF2 (simplified encryption with PBKDF2 key derivation)
+- **Authentication:** Session-based user authentication with password hashing
 - **Data Validation:** Input validation and sanitization
 - **Error Handling:** Graceful error handling with user feedback
 
 ## API Endpoints
 
 - `GET /` - Home page (redirects to dashboard if authenticated)
+- `GET/POST /signup` - User registration
 - `GET/POST /login` - User authentication
 - `GET /logout` - User logout
 - `GET /dashboard` - Main dashboard with vault overview
@@ -126,7 +127,7 @@ python_backend/
 ## Testing Results
 
 ✅ **MongoDB Connection:** Successfully connects to local MongoDB instance
-✅ **User Management:** Demo user creation and authentication working
+✅ **User Management:** User registration and authentication working
 ✅ **Vault Operations:** Create, edit, delete vaults with proper encryption
 ✅ **Password Management:** Add, edit, delete password entries
 ✅ **Data Encryption:** All sensitive data encrypted with AES before storage
@@ -139,10 +140,10 @@ See `SECURITY_AES.md` for detailed information about the encryption implementati
 
 ## Notes
 
-- This is a demonstration application with simplified encryption
-- For production use, implement proper user registration, stronger authentication, and industry-standard cryptographic libraries
+- This application uses simplified encryption for educational purposes
+- For production use, implement industry-standard cryptographic libraries and additional security measures
 - The current implementation uses a simplified XOR-PBKDF2 encryption for compatibility
-- MongoDB connection is optional - the app falls back to in-memory storage for testing
+- MongoDB connection is optional - the app falls back to in-memory storage when unavailable
 
 ## Future Enhancements
 

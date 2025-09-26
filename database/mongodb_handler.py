@@ -140,7 +140,7 @@ class MongoDBHandler:
             self.logger.warning(f"Failed to create indexes: {str(e)}")
     
     def create_user(self, user_id: str, email: str, encrypted_master_key: str,
-                   user_metadata: Optional[Dict[str, Any]] = None) -> bool:
+                   password_hash: Optional[str] = None, user_metadata: Optional[Dict[str, Any]] = None) -> bool:
         """
         Create a new user record.
         
@@ -148,6 +148,7 @@ class MongoDBHandler:
             user_id: Unique user identifier
             email: User's email address
             encrypted_master_key: Encrypted master key for the user
+            password_hash: Hashed password for authentication
             user_metadata: Additional user metadata
             
         Returns:
@@ -158,6 +159,7 @@ class MongoDBHandler:
                 "user_id": user_id,
                 "email": email,
                 "encrypted_master_key": encrypted_master_key,
+                "password_hash": password_hash,
                 "created_at": datetime.now(),
                 "updated_at": datetime.now(),
                 "metadata": user_metadata or {}
@@ -175,7 +177,7 @@ class MongoDBHandler:
     
     def get_user(self, user_id: str) -> Optional[Dict[str, Any]]:
         """
-        Retrieve user information.
+        Retrieve user information by user ID.
         
         Args:
             user_id: User identifier
@@ -192,6 +194,26 @@ class MongoDBHandler:
         except Exception as e:
             self.logger.error(f"Failed to retrieve user {user_id}: {str(e)}")
             raise DatabaseOperationError(f"User retrieval failed: {str(e)}")
+    
+    def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        """
+        Retrieve user information by email address.
+        
+        Args:
+            email: User's email address
+            
+        Returns:
+            User document or None if not found
+        """
+        try:
+            user = self.db.users.find_one({"email": email})
+            if user:
+                # Remove MongoDB ObjectId for JSON serialization
+                user.pop('_id', None)
+            return user
+        except Exception as e:
+            self.logger.error(f"Failed to retrieve user by email {email}: {str(e)}")
+            raise DatabaseOperationError(f"User retrieval by email failed: {str(e)}")
     
     def save_vault(self, vault: Vault, user_password: Optional[str] = None) -> bool:
         """
